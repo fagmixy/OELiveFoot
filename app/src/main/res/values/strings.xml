@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">جدول</string>
+    <string name="press_back_again">اضغط رجوع مرة أخرى للخروج</string>
+    <string name="offline_title">تعذر الاتصال بالإنترنت</string>
+    <string name="offline_retry">إعادة المحاولة</string>
+</resources>
