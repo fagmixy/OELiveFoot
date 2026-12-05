@@ -1,1 +1,256 @@
+package co.jdwal.tv;
 
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Message;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewFeature;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
+public class MainActivity extends Activity {
+
+    // رابط الموقع: بدلو هنا إلا تبدل الدومين
+    private static final String HOME_URL = "https://jdwal.co/";
+    private static final String ALLOWED_HOST = "jdwal.co";
+    private static final int BACKGROUND = 0xFF0D0D0D;
+
+    private FrameLayout root;
+    private WebView web;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private String navScript = "";
+    private long lastBackPress = 0;
+    private TvChromeClient chromeClient;
+
+    @SuppressLint({"SetJavaScriptEnabled"})
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        root = new FrameLayout(this);
+        root.setBackgroundColor(BACKGROUND);
+
+        web = new WebView(this);
+        web.setBackgroundColor(BACKGROUND);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+
+        configureSettings();
+
+        try {
+            navScript = readAsset("tv-nav.js");
+        } catch (IOException e) {
+            navScript = "";
+        }
+
+        web.setWebViewClient(new TvWebViewClient());
+        chromeClient = new TvChromeClient();
+        web.setWebChromeClient(chromeClient);
+
+        if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
+            web.loadUrl(HOME_URL);
+        }
+        web.requestFocus();
+    }
+
+    @SuppressWarnings("deprecation")
+    @SuppressLint("SetJavaScriptEnabled")
+    private void configureSettings() {
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setSupportMultipleWindows(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setLoadWithOverviewMode(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+
+        // Dark mode: الموقع أصلاً داكن، وهادشي كيخلي WebView يبلغ الموقع أن الوضع داكن
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, true);
+        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(s, WebSettingsCompat.FORCE_DARK_ON);
+        }
+    }
+
+    private String readAsset(String name) throws IOException {
+        InputStream in = getAssets().open(name);
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            return out.toString("UTF-8");
+        } finally {
+            in.close();
+        }
+    }
+
+    private boolean isAllowed(Uri uri) {
+        String scheme = uri.getScheme();
+        if ("about".equals(scheme) || "data".equals(scheme)) {
+            return true;
+        }
+        String host = uri.getHost();
+        return host != null && (host.equals(ALLOWED_HOST) || host.endsWith("." + ALLOWED_HOST));
+    }
+
+    private String offlineHtml() {
+        return "<html dir='rtl'><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+                + "<body style='background:#0d0d0d;color:#fff;font-family:sans-serif;text-align:center;padding-top:18%'>"
+                + "<h1>" + getString(R.string.offline_title) + "</h1>"
+                + "<p><a href='" + HOME_URL + "' style='color:#facc15;font-size:36px'>"
+                + getString(R.string.offline_retry) + "</a></p></body></html>";
+    }
+
+    private class TvWebViewClient extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            // روابط خارج الموقع (Google Play, إعلانات...) كنتجاهلوها، التلفزة ما كتحتاجهاش
+            return !isAllowed(request.getUrl());
+        }
+
+        @Override
+        public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            super.onPageStarted(view, url, favicon);
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            super.onPageFinished(view, url);
+            if (!navScript.isEmpty()) {
+                view.evaluateJavascript(navScript, null);
+            }
+        }
+
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            super.onReceivedError(view, request, error);
+            if (request.isForMainFrame()) {
+                view.loadDataWithBaseURL(null, offlineHtml(), "text/html", "UTF-8", null);
+            }
+        }
+    }
+
+    private class TvChromeClient extends WebChromeClient {
+        @Override
+        public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+            return false; // بلا نوافذ منبثقة
+        }
+
+        @Override
+        public void onShowCustomView(View view, CustomViewCallback callback) {
+            if (customView != null) {
+                callback.onCustomViewHidden();
+                return;
+            }
+            customView = view;
+            customViewCallback = callback;
+            web.setVisibility(View.GONE);
+            root.addView(view, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        @Override
+        public void onHideCustomView() {
+            if (customView == null) {
+                return;
+            }
+            root.removeView(customView);
+            customView = null;
+            if (customViewCallback != null) {
+                customViewCallback.onCustomViewHidden();
+                customViewCallback = null;
+            }
+            web.setVisibility(View.VISIBLE);
+            web.requestFocus();
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (customView != null) {
+            chromeClient.onHideCustomView();
+            return;
+        }
+        if (web.canGoBack()) {
+            web.goBack();
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - lastBackPress < 2000) {
+            super.onBackPressed();
+        } else {
+            lastBackPress = now;
+            Toast.makeText(this, R.string.press_back_again, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        web.saveState(outState);
+    }
+
+    @Override
+    protected void onPause() {
+        web.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        root.removeAllViews();
+        web.destroy();
+        super.onDestroy();
+    }
+}
