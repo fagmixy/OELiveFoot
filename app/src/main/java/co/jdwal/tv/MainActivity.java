@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Message;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -28,8 +29,7 @@ import java.io.InputStream;
 
 public class MainActivity extends Activity {
 
-    // رابط الموقع: بدلو هنا إلا تبدل الدومين
-    private static final String HOME_URL = "https://jdwal.co/";
+    private static final String HOME_URL = "https://jdwal.co/match";
     private static final String ALLOWED_HOST = "jdwal.co";
     private static final int BACKGROUND = 0xFF0D0D0D;
 
@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        applyImmersiveMode();
 
         root = new FrameLayout(this);
         root.setBackgroundColor(BACKGROUND);
@@ -80,6 +81,17 @@ public class MainActivity extends Activity {
     }
 
     @SuppressWarnings("deprecation")
+    private void applyImmersiveMode() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+
+    @SuppressWarnings("deprecation")
     @SuppressLint("SetJavaScriptEnabled")
     private void configureSettings() {
         WebSettings s = web.getSettings();
@@ -89,9 +101,9 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setLoadWithOverviewMode(true);
+        s.setTextZoom(110);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
 
-        // Dark mode: الموقع أصلاً داكن، وهادشي كيخلي WebView يبلغ الموقع أن الوضع داكن
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, true);
         } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
@@ -134,7 +146,6 @@ public class MainActivity extends Activity {
     private class TvWebViewClient extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            // روابط خارج الموقع (Google Play, إعلانات...) كنتجاهلوها، التلفزة ما كتحتاجهاش
             return !isAllowed(request.getUrl());
         }
 
@@ -163,7 +174,7 @@ public class MainActivity extends Activity {
     private class TvChromeClient extends WebChromeClient {
         @Override
         public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-            return false; // بلا نوافذ منبثقة
+            return false;
         }
 
         @Override
@@ -196,6 +207,18 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || event.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
+            if (web != null && web.hasFocus() && event.getAction() == KeyEvent.ACTION_UP) {
+                web.evaluateJavascript(
+                        "(function(){var a=document.activeElement;if(a&&a!==document.body&&a.tagName!=='SELECT')a.click();})();",
+                        null);
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
     public void onBackPressed() {
         if (customView != null) {
             chromeClient.onHideCustomView();
@@ -214,18 +237,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    @SuppressWarnings("deprecation")
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            applyImmersiveMode();
         }
     }
 
@@ -245,6 +261,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        applyImmersiveMode();
     }
 
     @Override
