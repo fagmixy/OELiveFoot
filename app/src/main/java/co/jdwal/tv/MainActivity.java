@@ -33,6 +33,12 @@ public class MainActivity extends Activity {
     private static final String ALLOWED_HOST = "jdwal.co";
     private static final int BACKGROUND = 0xFF0D0D0D;
 
+    private static final String EARLY_TV_CSS =
+            "(function(){try{var s=document.createElement('style');" +
+            "s.textContent='html,body{background:#0d0d0d!important;font-size:128%!important}" +
+            "aside[role=\"dialog\"],a[href*=\"play.google.com\"],nav.fixed.bottom-0,div.fixed.bottom-0,[class*=\"bottom-nav\"]{display:none!important}';" +
+            "(document.head||document.documentElement).appendChild(s);}catch(e){}})();";
+
     private FrameLayout root;
     private WebView web;
     private View customView;
@@ -101,7 +107,8 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setLoadWithOverviewMode(true);
-        s.setTextZoom(110);
+        s.setTextZoom(105);
+        s.setUserAgentString("Mozilla/5.0 (Linux; Android 13; SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
@@ -152,6 +159,7 @@ public class MainActivity extends Activity {
         @Override
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
             super.onPageStarted(view, url, favicon);
+            view.evaluateJavascript(EARLY_TV_CSS, null);
         }
 
         @Override
@@ -208,11 +216,15 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || event.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
-            if (web != null && web.hasFocus() && event.getAction() == KeyEvent.ACTION_UP) {
-                web.evaluateJavascript(
-                        "(function(){var a=document.activeElement;if(a&&a!==document.body&&a.tagName!=='SELECT')a.click();})();",
-                        null);
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_BOOKMARK) {
+                if (web != null) {
+                    web.evaluateJavascript(
+                            "(function(){if(window.__tvNav){if(window.__tvNav.isModalOpen())window.__tvNav.closeFavModal();else window.__tvNav.openFavModal();}})();",
+                            null);
+                    return true;
+                }
             }
         }
         return super.dispatchKeyEvent(event);
@@ -224,17 +236,28 @@ public class MainActivity extends Activity {
             chromeClient.onHideCustomView();
             return;
         }
-        if (web.canGoBack()) {
-            web.goBack();
+        if (web != null) {
+            web.evaluateJavascript(
+                    "(function(){if(window.__tvNav&&window.__tvNav.isModalOpen()){window.__tvNav.closeFavModal();return 'closed';}return '';})();",
+                    value -> {
+                        if (value != null && value.contains("closed")) {
+                            return;
+                        }
+                        if (web.canGoBack()) {
+                            web.goBack();
+                            return;
+                        }
+                        long now = SystemClock.uptimeMillis();
+                        if (now - lastBackPress < 2000) {
+                            MainActivity.super.onBackPressed();
+                        } else {
+                            lastBackPress = now;
+                            Toast.makeText(MainActivity.this, R.string.press_back_again, Toast.LENGTH_SHORT).show();
+                        }
+                    });
             return;
         }
-        long now = SystemClock.uptimeMillis();
-        if (now - lastBackPress < 2000) {
-            super.onBackPressed();
-        } else {
-            lastBackPress = now;
-            Toast.makeText(this, R.string.press_back_again, Toast.LENGTH_SHORT).show();
-        }
+        super.onBackPressed();
     }
 
     @Override
