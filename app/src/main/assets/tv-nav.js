@@ -1,9 +1,5 @@
 /*
- * تنقل بالريموت فقط (D-pad) لموقع jdwal.co
- *  - الأسهم: ينتقل التركيز للعنصر الأقرب فـ نفس الاتجاه
- *  - OK/Enter: ضغطة
- *  - PageUp/PageDown (وأزرار القنوات إلا كانت كتوصل): قفزة كبيرة فـ اللائحة
- *  - إلا ما بقى حتى عنصر فـ الاتجاه (فوق/تحت) كيدير scroll
+ * تنقل بالريموت فقط (D-pad) لموقع jdwal.co على شاشات التلفاز
  */
 (function (root) {
   'use strict';
@@ -13,11 +9,9 @@
     '[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="option"],' +
     '[tabindex]:not([tabindex="-1"]),[onclick]';
 
-  // الموقع عندو header ثابت فوق (sticky) وشريط تنقل ثابت تحت (fixed)
-  var TOP_GAP = 90;
-  var BOTTOM_GAP = 120;
+  var TOP_GAP = 85;
+  var BOTTOM_GAP = 85;
 
-  /* ---------- دالة صافية: اختيار أحسن عنصر فـ الاتجاه ---------- */
   function pickBest(cur, items, dir) {
     var cx = cur.left + cur.width / 2;
     var cy = cur.top + cur.height / 2;
@@ -57,7 +51,6 @@
     return;
   }
 
-  /* ---------- من هنا كيخدم غير داخل WebView ---------- */
   if (root.__tvNavInstalled) return;
   root.__tvNavInstalled = true;
 
@@ -65,13 +58,18 @@
 
   var css =
     ':root{color-scheme:dark}' +
-    // تكبير كلشي شوية باش يتقرا من بعيد (الموقع كيستعمل rem)
-    'html{font-size:120%!important}' +
-    // نافذة "حمّل تطبيق Fotgol" وروابط Google Play ما كتنفع فـ التلفزة
-    'aside[role="dialog"][aria-labelledby="app-popup-title"],a[href*="play.google.com"]{display:none!important}' +
+    'html{font-size:132%!important}' +
+    'body{padding-bottom:16px!important;background:#0d0d0d!important}' +
+    // إخفاء بانر تحميل تطبيق الهاتف وشريط التنقل السفلي للموبايل على التلفاز
+    'aside[role="dialog"][aria-labelledby="app-popup-title"],' +
+    'a[href*="play.google.com"],' +
+    'nav.fixed.bottom-0,' +
+    'div.fixed.bottom-0,' +
+    '[class*="bottom-nav"]{display:none!important}' +
     '*:focus{outline:4px solid #facc15!important;outline-offset:3px!important;' +
-    'box-shadow:0 0 0 8px rgba(250,204,21,.25)!important;border-radius:6px}' +
+    'box-shadow:0 0 0 8px rgba(250,204,21,.25)!important;border-radius:8px}' +
     '::-webkit-scrollbar{display:none}';
+
   try {
     var sheet = new root.CSSStyleSheet();
     sheet.replaceSync(css);
@@ -82,7 +80,7 @@
     (doc.head || doc.documentElement).appendChild(style);
   }
 
-  var lastPos = null; // آخر موضع تركيز (إحداثيات الصفحة)، باش نرجعو ليه إلا تعاود رسم العنصر
+  var lastPos = null;
 
   function isShown(el) {
     var r = el.getBoundingClientRect();
@@ -96,7 +94,6 @@
     );
   }
 
-  // near = true: غير العناصر القريبة من الشاشة (الصفحة فيها 600+ رابط، وباش التلفزة ما تتقلش)
   function collect(cur, near) {
     var vh = root.innerHeight;
     var nodes = doc.querySelectorAll(SELECTOR);
@@ -136,7 +133,6 @@
     return r.top >= TOP_GAP - 10 && r.bottom <= root.innerHeight - BOTTOM_GAP + 10;
   }
 
-  // أول عنصر فـ المحتوى الرئيسي (main) باش ما نبدأوش من الـ header
   function focusFirst() {
     var items = collect(null, true);
     if (!items.length) return;
@@ -148,7 +144,6 @@
     setFocus(pool[0].el);
   }
 
-  // إلا تعاود رسم العنصر (Next.js) كنرجعو للعنصر الأقرب لآخر موضع
   function restoreFocus() {
     if (!lastPos) return focusFirst();
     var items = collect(null, true);
@@ -186,11 +181,10 @@
       setFocus(best.el);
       return;
     }
-    if (dir === 'down') root.scrollBy(0, root.innerHeight * 0.6);
-    else if (dir === 'up') root.scrollBy(0, -root.innerHeight * 0.6);
+    if (dir === 'down') root.scrollBy(0, root.innerHeight * 0.65);
+    else if (dir === 'up') root.scrollBy(0, -root.innerHeight * 0.65);
   }
 
-  // قفزة كبيرة: كنسكرولو وكنركزو على العنصر الأقرب لوسط الشاشة
   function jump(sign) {
     root.scrollBy(0, sign * root.innerHeight * 0.8);
     root.setTimeout(function () {
@@ -257,12 +251,11 @@
     true
   );
 
-  // تركيز أولي بعد ما يتحمل الموقع (كيتحمل بـ JS فـ مراحل)
   [600, 1800, 3500].forEach(function (ms) {
     root.setTimeout(function () {
       if (!hasFocus()) focusFirst();
     }, ms);
   });
 
-  root.__tvNav = { focusFirst: focusFirst, move: move };
+  root.__tvNav = { focusFirst: focusFirst, move: move, restoreFocus: restoreFocus };
 })(typeof window !== 'undefined' ? window : this);
